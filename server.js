@@ -1,7 +1,10 @@
 const express = require('express');
 const session = require('express-session');
+const cookieParser = require('cookie-parser');
+const { doubleCsrf } = require('csrf-csrf');
 const db = require('./db');
 const bcrypt = require('bcrypt');
+
 
 const app = express();
 const PORT = 3000;
@@ -14,6 +17,16 @@ app.use(session({
   resave: false,
   saveUninitialized: false
 }));
+app.use(cookieParser());
+
+const { generateCsrfToken, doubleCsrfProtection } = doubleCsrf({
+  getSecret: () => 'csrf-secret-key-change-this',
+  getSessionIdentifier: (req) => req.session.id,
+  cookieName: 'csrf-token',
+  cookieOptions: { sameSite: 'strict', secure: false },
+  getCsrfTokenFromRequest: (req) => req.body?.['csrf-token'],
+});
+app.use(doubleCsrfProtection);
 
 app.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -22,7 +35,9 @@ app.use((req, res, next) => {
 
 // Signup page
 app.get('/signup', (req, res) => {
-  res.render('signup');
+  req.session.csrfInitialized = true;
+  const csrfToken = generateCsrfToken(req, res);
+  res.render('signup', { csrfToken });
 });
 
 // Signup form submission
@@ -35,7 +50,9 @@ app.post('/signup', (req, res) => {
 
 // Login page
 app.get('/login', (req, res) => {
-  res.render('login');
+  req.session.csrfInitialized = true;
+  const csrfToken = generateCsrfToken(req, res);
+  res.render('login', { csrfToken });
 });
 
 // Login form submission
@@ -64,11 +81,10 @@ app.get('/logout', (req, res) => {
 
 // Dashboard - requires login
 app.get('/dashboard', (req, res) => {
-  if (!req.session.userId) {
-    return res.redirect('/login');
-  }
+  if (!req.session.userId) return res.redirect('/login');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
-  res.render('dashboard', { user, result: req.query.result, amount: req.query.amount });
+  const csrfToken = generateCsrfToken(req, res);
+  res.render('dashboard', { user, result: req.query.result, amount: req.query.amount, csrfToken });
 });
 
 // Place a bet
@@ -123,7 +139,8 @@ app.get('/admin', (req, res) => {
   if (!req.session.isAdmin) return res.send('Access denied. Admins only.');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
   const users = db.prepare('SELECT * FROM users').all();
-  res.render('admin', { users, user });
+  const csrfToken = generateCsrfToken(req, res);
+  res.render('admin', { users, user, csrfToken });
 });
 
 // Admin: update a user's balance
@@ -139,7 +156,8 @@ app.post('/admin/update-balance', (req, res) => {
 app.get('/profile/edit', (req, res) => {
   if (!req.session.userId) return res.redirect('/login');
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.session.userId);
-  res.render('edit-profile', { user });
+  const csrfToken = generateCsrfToken(req, res);
+  res.render('edit-profile', { user, csrfToken });
 });
 
 app.post('/profile/edit', (req, res) => {

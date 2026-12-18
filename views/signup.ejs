@@ -11,6 +11,7 @@
         <label for="password">Password</label>
         <input type="password" id="password" name="password" required>
         <button type="submit">Sign Up</button>
+        <input type="hidden" name="csrf-token" value="<%= csrfToken %>">
       </form>
     </div>
     <p>Already have an account? <a href="/login">Log in</a></p>

@@ -20,6 +20,7 @@
         <label for="amount">Bet amount</label>
         <input type="number" name="amount" id="amount" required>
         <button type="submit">Place Bet</button>
+        <input type="hidden" name="csrf-token" value="<%= csrfToken %>">
       </form>
     </div>
   </div>

@@ -10,6 +10,7 @@
         <label for="bio">Bio</label>
         <input type="text" id="bio" name="bio" value="<%= user.bio %>">
         <button type="submit">Save</button>
+        <input type="hidden" name="csrf-token" value="<%= csrfToken %>">
       </form>
     </div>
   </div>

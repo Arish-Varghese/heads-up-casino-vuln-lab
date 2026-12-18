@@ -87,6 +87,19 @@ app.get('/dashboard', (req, res) => {
   res.render('dashboard', { user, result: req.query.result, amount: req.query.amount, csrfToken });
 });
 
+const settleBet = db.transaction((userId, betAmount, choice, won) => {
+  const delta = won ? betAmount : -betAmount;
+  const result = db.prepare(
+    'UPDATE users SET balance = balance + ? WHERE id = ? AND balance >= ?'
+  ).run(delta, userId, betAmount);
+
+  if (result.changes === 0) return false;
+
+  db.prepare('INSERT INTO bets (user_id, amount, choice, result, timestamp) VALUES (?, ?, ?, ?, ?)')
+    .run(userId, betAmount, choice, won ? 'win' : 'loss', new Date().toISOString());
+  return true;
+});
+
 // Place a bet
 app.post('/bet', (req, res) => {
   if (!req.session.userId) return res.redirect('/login');
@@ -100,18 +113,10 @@ app.post('/bet', (req, res) => {
 
   const outcome = Math.random() < 0.5 ? 'heads' : 'tails';
   const won = outcome === choice;
-  const delta = won ? betAmount : -betAmount;
 
-  const result = db.prepare(
-    'UPDATE users SET balance = balance + ? WHERE id = ? AND balance >= ?'
-  ).run(delta, req.session.userId, betAmount);
-
-  if (result.changes === 0) {
+  if (!settleBet(req.session.userId, betAmount, choice, won)) {
     return res.send('Insufficient balance for this bet. <a href="/dashboard">Back to Dashboard</a>');
   }
-
-  db.prepare('INSERT INTO bets (user_id, amount, choice, result, timestamp) VALUES (?, ?, ?, ?, ?)')
-    .run(req.session.userId, betAmount, choice, won ? 'win' : 'loss', new Date().toISOString());
 
   res.redirect(`/dashboard?result=${won ? 'win' : 'loss'}&amount=${betAmount}`);
 });
